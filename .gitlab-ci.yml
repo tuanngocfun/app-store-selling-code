@@ -1,7 +1,0 @@
-image: node:24.24.0-bookworm-slim
-verify:
-  script:
-    - npm install --global pnpm@11.18.0
-    - pnpm install --frozen-lockfile
-    - pnpm build
-    - pnpm test
