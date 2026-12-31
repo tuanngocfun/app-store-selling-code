@@ -1,18 +1,7 @@
-image: node:latest
-
-cache:
-  paths:
-    - node_modules/
-
-before_script:
-  - npm ci
-
-stages:
-  - test
-
-prettier_check:
-  stage: test
+image: node:24.24.0-bookworm-slim
+verify:
   script:
-    - npx prettier --check 'frontend/'
-    - npx prettier --check 'backend/'
-  allow_failure: false
+    - npm install --global pnpm@11.18.0
+    - pnpm install --frozen-lockfile
+    - pnpm build
+    - pnpm test

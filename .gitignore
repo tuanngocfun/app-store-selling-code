@@ -1,0 +1,14 @@
+.local/
+node_modules/
+dist/
+*.log
+.env
+.env.*
+!.env.example
+*.sqlite*
+coverage/
+playwright-report/
+test-results/
+
+/releases/
+backend/tests/db-*/
