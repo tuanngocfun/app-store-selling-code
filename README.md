@@ -1,69 +1,86 @@
 # Risen Gaming
 
-Browse a bilingual PC game catalog, keep a wishlist, and try a full demo checkout. The store shows USD sample prices. Orders generate **DEMO** receipts and sample codes. It never collects card information or issues real licenses.
+**[Open the live store](https://app-store-selling-code-production.up.railway.app/)** · [Mobile preview](docs/preview/mobile.webp) · [Watch the walkthrough](docs/preview/store.gif) · [Run locally](#run-locally)
 
-![Risen Gaming desktop storefront](docs/preview/desktop.webp)
+Risen Gaming is a student-built PC game store in English and Vietnamese. Browse 14 games, compare screenshots, save a wishlist and try checkout from a phone or desktop.
 
-[Phone layout](docs/preview/mobile.webp) · [Search and cart walkthrough](docs/preview/store.gif) · [Hosting guide](docs/deployment.md) · [Artwork sources](docs/media.md)
+> [!NOTE]
+> The public demo uses temporary storage. Accounts, orders and catalog edits may disappear after a restart or redeploy. Use test details and a unique password. Prices are examples in USD. Checkout creates a sample receipt and demo codes without collecting payment or issuing game licenses.
 
-## Try the store
+[![Risen Gaming home page with a featured game and staff picks](docs/preview/desktop.webp)](https://app-store-selling-code-production.up.railway.app/)
 
-- Browse in English or Vietnamese. Filter by genre or price, compare screenshots, and reopen recently viewed games.
-- Save games for later, move a wishlist into the cart, undo a removal and review the total before checkout.
-- Sign in to keep a library of demo receipts. An administrator can filter the catalog and preview a listing before saving.
-- [Deploy from the repository root](docs/deployment.md#railway) with one Node service. The first Railway preview can run without a database service. Its notice means data can reset.
+## Try a demo order
+
+1. Search for **Witcher** or open [The Witcher 3: Wild Hunt](https://app-store-selling-code-production.up.railway.app/game/18) directly.
+2. Choose **Add to cart** → **View cart**. Try removing the game and selecting **Undo**.
+3. Choose **Sign in to check out** → **Create account**. Your guest cart follows you into checkout.
+4. Review the total, select **Place demo order**, then open **My library** to find the receipt and sample code.
+
+You can also filter by genre or price, switch languages, revisit recently viewed games and move saved games into the cart. Administrators can search, sort and edit listings with a live preview.
 
 ## Run locally
 
-Use Node 24 and pnpm 11.18.0. The root workspace installs both the Vite frontend and the Express API. Run these commands at the repository root.
+Install **Node.js 24** and **pnpm 11.18.0**. If you already have a checkout, skip the first two commands and run the rest from the repository root.
 
 ```sh
+git clone --depth 1 https://github.com/tuanngocfun/app-store-selling-code.git
+cd app-store-selling-code
 pnpm install --frozen-lockfile
 pnpm build
 pnpm start
 ```
 
-Open [the local store](http://127.0.0.1:5000) on the same machine. If you work over SSH, forward TCP port 5000 in your IDE. The default listener is loopback only. Other users on the same host may reach a loopback port, so use sample accounts.
+Open [the local store](http://127.0.0.1:5000). The first start creates `.local/risen.sqlite` and seeds the catalog from [backend/catalog.json](backend/catalog.json). Later starts reuse the database. No SQL import is required.
 
-The first start creates a local SQLite database in `.local/risen.sqlite` and seeds 14 games. Use a separate test email and password when trying the sign-up flow. A guest cart merges into the signed-in cart on this browser. Wishlists, orders and library entries live in the database. Try searching for “witcher”, adding the game to your cart, signing up and confirming a demo order.
+If you connect over SSH, forward port `5000` in your IDE. The server listens on loopback by default. Other users on the same host may still reach it, so use test accounts.
 
 ### Configuration
 
-Copy `.env.example` to `.env` for local overrides. Leave it out of Git.
+For local overrides, copy [`.env.example`](.env.example) to `.env` and restart the server. Keep secrets out of Git.
 
 | Setting | Behavior |
 | --- | --- |
-| `HOST`, `PORT` | Local defaults are `127.0.0.1` and `5000`. The container listens on all interfaces using the platform port. |
-| `DATABASE_URL` | Optional PostgreSQL connection string. Takes precedence over SQLite. Use a dedicated database with table creation permission and your provider's TLS settings. |
-| `SQLITE_PATH` | A local database file path. Railway volume storage takes precedence. |
-| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both before starting to provision a separate admin. Use a unique password of 12–128 characters. Sign in at `/admin` to manage games. |
-| `TRUST_PROXY`, `SECURE_COOKIES` | Set both to `true` only behind a single trusted HTTPS proxy. Render and Railway enable these automatically. |
+| `HOST`, `PORT` | Default to `127.0.0.1` and `5000` locally. The container listens on all interfaces using the platform port. |
+| `SQLITE_PATH` | Changes the SQLite file location. A mounted Railway volume takes precedence. |
+| `DATABASE_URL` | Selects PostgreSQL instead of SQLite. Use a dedicated database with permission to create tables and your provider's TLS settings. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both to provision an administrator. Use an email separate from customer accounts and a unique password of 12–128 characters. |
+| `TRUST_PROXY`, `SECURE_COOKIES` | Set both to `true` only behind a single trusted HTTPS proxy. Railway and Render enable these automatically. |
 
-Admin accounts are provisioned from the environment. An email already used for customer sign-up cannot become an admin. Change the configured password and restart to rotate credentials. Remove both settings to disable admin access. Catalog changes persist across restarts. Product images can use a bundled catalog path or an HTTPS URL you control. Prices are stored as integer cents.
+To try the editor, configure the admin account, restart and sign in at [the local admin page](http://127.0.0.1:5000/admin). Changing the configured password and restarting rotates the credentials. Removing both settings and restarting disables admin access. Product images can use bundled catalog paths or HTTPS URLs you control.
 
 ## Develop and test
 
-Run `pnpm dev` and `pnpm dev:ui` in separate terminals to watch backend and frontend files. Visit the URL printed by Vite. The development proxy assumes the default API port 5000.
+For live development, stop `pnpm start`, then run `pnpm dev` and `pnpm dev:ui` in separate terminals. Open the URL printed by Vite. Its proxy expects the API on port `5000`.
 
-| Command | Checks |
+| Command | Purpose |
 | --- | --- |
-| `pnpm build` | Produces responsive WebP variants and Brotli-compressed CSS and JavaScript in `frontend/dist`. |
-| `pnpm test` | Exercises sessions, checkout, catalog edits, HTTP caching and Railway startup modes. Build first to include the real static bundle test. |
-| `TEST_DATABASE_URL=… pnpm test` | Uses temporary schemas for API tests in a dedicated PostgreSQL test database. |
-| `CHROME_PATH=/path/to/chromium pnpm test:browser` | Runs shopper and administrator flows against the built app and disposable databases. |
-| `CHROME_PATH=/path/to/chromium pnpm preview` | Regenerates the desktop, mobile and GIF previews in `docs/preview`. |
-| `pnpm media` | Optional artwork conversion, with separate [source requirements](docs/media.md). |
+| `pnpm build` | Generate responsive WebP images and Brotli-compressed CSS and JavaScript in `frontend/dist`. |
+| `pnpm test` | Test sessions, checkout, catalog edits, caching and Railway startup. Build first to include the static bundle test. |
+| `TEST_DATABASE_URL=… pnpm test` | Run the API tests in temporary schemas on a dedicated PostgreSQL test database. |
+| `CHROME_PATH=/path/to/chromium pnpm test:browser` | Run shopper and admin flows against the built app with disposable databases. |
+| `CHROME_PATH=/path/to/chromium pnpm preview` | Regenerate the desktop, mobile and GIF previews in `docs/preview`. |
+| `pnpm media` | Rebuild the artwork using the [source requirements](docs/media.md). |
+
+## Deployment
+
+The [Dockerfile](Dockerfile) builds the React storefront and packages it with the Express API. A single Node.js process serves both on the same domain. The [Railway configuration](railway.json) uses one replica and checks [`/healthz`](https://app-store-selling-code-production.up.railway.app/healthz).
+
+- [Deploy on Railway](docs/deployment.md#railway) from the repository root. The public HTTPS URL needs no port suffix. If prompted for a target port, use the one in the latest deploy log.
+- [Keep accounts and orders](docs/deployment.md#keep-accounts-and-orders) by mounting a volume at `/state` for SQLite or setting `DATABASE_URL` for PostgreSQL. Switching storage does not migrate existing demo data.
+- [Review deployment options](docs/deployment.md) for resource usage, Render setup and verification steps.
 
 ## Code map
 
-- `frontend/src/store` contains the responsive storefront, search, filter controls and keyboard-accessible gallery. The admin editor loads on demand.
-- `frontend/src/state.jsx` handles request state, language, carts and session data. `Account.jsx` implements authentication, checkout, receipts and library pages.
-- `backend/server.js` starts one web process. `app.js` serves the built UI, health endpoint and same-origin API.
-- `backend/api.js`, `auth.js`, `validation.js` and `store.js` implement API routes, cookie sessions, input validation and transactional storage. PostgreSQL uses up to three connections.
-- `backend/catalog.json` seeds a fresh database once. Editing the seed never overwrites a store that has already been initialized.
+| Location | Responsibility |
+| --- | --- |
+| [Storefront](frontend/src/store) | Home page, search, filters, game details and keyboard-accessible gallery |
+| [Store state](frontend/src/state.jsx) and [account pages](frontend/src/Account.jsx) | Language, session, cart, wishlist, checkout, receipts and library |
+| [Admin editor](frontend/src/Admin.jsx) | Catalog management and listing previews, loaded on demand |
+| [Server](backend/server.js) and [Express app](backend/app.js) | Startup, storage selection, static assets and API routing |
+| [API](backend/api.js), [authentication](backend/auth.js), [validation](backend/validation.js) and [storage](backend/store.js) | Cookie sessions, price checks in integer cents and transactional orders |
 
-## Scope of the modernization
+## Project scope
 
-This version replaces the Create React App build, legacy SQL bootstrap and old API contracts. It preserves the catalog IDs, redirects old game links, and uses separate `risen_*` tables. Existing user records, passwords, keys and orders are excluded. The old database dumps are unnecessary.
+This rebuild preserves the original catalog IDs and redirects old game links. It uses separate `risen_*` tables and excludes legacy accounts, passwords, keys and orders. Social login, email delivery, password recovery, wallet funding and real purchases are outside the demo.
 
-This is a student demo. Social login, email delivery, password recovery, wallet funding, real payments and key fulfillment are outside this build. Before a public release, [review the hosting checklist](docs/deployment.md) and confirm rights to any artwork you use.
+Before hosting your own copy, review the [deployment checklist](docs/deployment.md#before-you-share-it) and [artwork sources and permissions](docs/media.md).
