@@ -14,6 +14,7 @@
     "media": "node scripts/media.mjs",
     "dev:ui": "vite frontend",
     "test:browser": "node scripts/store-smoke.mjs && node scripts/admin-smoke.mjs",
+    "test:stripe": "node scripts/stripe-smoke.mjs",
     "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {

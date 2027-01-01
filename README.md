@@ -1,5 +1,8 @@
 # Risen Gaming
 
+> [!IMPORTANT]
+> This branch contains [Stripe sandbox checkout](docs/stripe.md) for personal and business purchases. The live store uses demo checkout. Leave both Stripe secrets unset to run the demo locally.
+
 **[Open the live store](https://app-store-selling-code-production.up.railway.app/)** · [Mobile preview](docs/preview/mobile.webp) · [Watch the walkthrough](docs/preview/store.gif) · [Run locally](#run-locally) · [Technical report](docs/technical-report.md) · [Changelog](changelog/README.md)
 
 Risen Gaming is a student-built PC game store in English and Vietnamese. Browse 14 games, compare screenshots, save a wishlist and try checkout from a phone or desktop.
@@ -23,7 +26,7 @@ You can also filter by genre or price, switch languages, revisit recently viewed
 Install **Node.js 24** and **pnpm 11.18.0**. If you already have a checkout, skip the first two commands and run the rest from the repository root.
 
 ```sh
-git clone --depth 1 https://github.com/tuanngocfun/app-store-selling-code.git
+git clone --depth 1 --branch review/stripe-checkout https://github.com/tuanngocfun/app-store-selling-code.git
 cd app-store-selling-code
 pnpm install --frozen-lockfile
 pnpm build
@@ -58,6 +61,7 @@ For live development, stop `pnpm start`, then run `pnpm dev` and `pnpm dev:ui` i
 | `pnpm test` | Test sessions, checkout, catalog edits, caching and Railway startup. Build first to include the static bundle test. |
 | `TEST_DATABASE_URL=… pnpm test` | Run the API tests in temporary schemas on a dedicated PostgreSQL test database. |
 | `CHROME_PATH=/path/to/chromium pnpm test:browser` | Run shopper and admin flows against the built app with disposable databases. |
+| `CHROME_PATH=/path/to/chromium pnpm test:stripe` | Check personal and business billing with a simulated Stripe provider. |
 | `CHROME_PATH=/path/to/chromium pnpm preview` | Regenerate the desktop, mobile and GIF previews in `docs/preview`. |
 | `pnpm media` | Rebuild the artwork using the [source requirements](docs/media.md). |
 

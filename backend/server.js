@@ -1,6 +1,7 @@
 import { mkdirSync, chownSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createApp } from './app.js';
+import { configureStripe } from './stripe.js';
 
 const env = process.env;
 const hosted = Boolean(env.RENDER || env.RAILWAY_ENVIRONMENT_ID);
@@ -32,6 +33,7 @@ if (env.RAILWAY_ENVIRONMENT_ID && process.getuid?.() === 0) {
 }
 
 const { app, close } = await createApp({
+  stripe: await configureStripe(env, { hosted, temporary, sqlitePath }),
   databaseUrl: env.DATABASE_URL,
   sqlitePath,
   temporary,

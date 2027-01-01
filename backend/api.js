@@ -2,7 +2,9 @@ import { hash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { mountAuth, signedIn, admin } from './auth.js';
 import { openStore } from './store.js';
-import { check, productId, productValidator, validId } from './validation.js';
+import { check, productId, productValidator } from './validation.js';
+import { withCustomer, quote, issueReceipt } from './checkout.js';
+import { mountStripe } from './stripe.js';
 
 function product(row) {
   check(row, 404, 'Game not found.');
@@ -18,15 +20,22 @@ async function wishlist(query, id) {
 
 async function orders(query, id) {
   const rows = await query(
-    `SELECT o.id, o.created_at, i.product_id, i.title, i.price_cents, i.code
+    `SELECT o.id, o.created_at, p.buyer_type, i.product_id, i.title, i.price_cents, i.code
      FROM risen_orders o JOIN risen_order_items i ON i.order_id = o.id
+     LEFT JOIN risen_stripe_checkouts p ON p.order_id = o.id
      WHERE o.user_id = $1 ORDER BY o.id DESC, i.product_id`,
     [id],
   );
   const result = [];
   for (const row of rows) {
     if (result.at(-1)?.id !== row.id) {
-      result.push({ id: row.id, createdAt: row.created_at, totalCents: 0, items: [] });
+      result.push({
+        id: row.id,
+        createdAt: row.created_at,
+        totalCents: 0,
+        items: [],
+        ...(row.buyer_type && { paymentMethod: 'stripe_test', buyerType: row.buyer_type }),
+      });
     }
     const order = result.at(-1);
     order.totalCents += row.price_cents;
@@ -103,22 +112,14 @@ function mountCatalogWrites(router, db, validate, invalidate) {
   });
 }
 
-function mountLibrary(router, db) {
-  // Serialize wishlist and checkout changes for one customer, even across PG connections.
-  function change(userId, work) {
-    return db.transaction(async (query) => {
-      await query('SELECT id FROM risen_users WHERE id = $1' + db.lock, [userId]);
-      return work(query);
-    });
-  }
-
+function mountLibrary(router, db, stripe) {
   router.get('/orders', signedIn, async (req, res) => {
     res.json({ orders: await orders(db.query, req.user.id) });
   });
   router.put('/wishlist/:id', signedIn, async (req, res) => {
     const user = req.user.id;
     const id = productId(req.params.id);
-    const ids = await change(user, async (query) => {
+    const ids = await withCustomer(db, user, async (query) => {
       const [row] = await query('SELECT id FROM risen_products WHERE id = $1' + db.share, [id]);
       check(row, 404, 'Game not found.');
       const [owned] = await query('SELECT 1 FROM risen_order_items WHERE user_id = $1 AND product_id = $2', [
@@ -137,67 +138,18 @@ function mountLibrary(router, db) {
   router.delete('/wishlist/:id', signedIn, async (req, res) => {
     const user = req.user.id;
     const id = productId(req.params.id);
-    const ids = await change(user, async (query) => {
+    const ids = await withCustomer(db, user, async (query) => {
       await query('DELETE FROM risen_wishlist WHERE user_id = $1 AND product_id = $2', [user, id]);
       return wishlist(query, user);
     });
     res.json({ wishlist: ids });
   });
   router.post('/checkout', signedIn, async (req, res) => {
-    const { productIds, expectedTotalCents } = req.body || {};
-    check(
-      Array.isArray(productIds) &&
-        productIds.length > 0 &&
-        productIds.length <= 50 &&
-        productIds.every(validId) &&
-        new Set(productIds).size === productIds.length,
-      400,
-      'Choose between 1 and 50 distinct games.',
-    );
+    check(!stripe, 409, 'Use Stripe Checkout for this store.');
     const user = req.user.id;
-    const order = await change(user, async (query) => {
-      const marks = productIds.map((_, i) => '$' + (i + 1)).join(',');
-      const products = await query(
-        `SELECT * FROM risen_products WHERE id IN (${marks}) ORDER BY id` + db.share,
-        productIds,
-      );
-      check(products.length === productIds.length, 409, 'A game is no longer available. Refresh your cart.');
-      const items = products.map(product).map(({ id, title, priceCents }) => ({
-        productId: id,
-        title,
-        priceCents,
-        code: 'DEMO-' + randomBytes(10).toString('hex').toUpperCase(),
-      }));
-      const totalCents = items.reduce((sum, item) => sum + item.priceCents, 0);
-      check(
-        expectedTotalCents === undefined || expectedTotalCents === totalCents,
-        409,
-        'Prices have changed. Refresh your cart to review the total.',
-      );
-      const createdAt = new Date().toISOString();
-      const [{ id }] = await query(
-        'INSERT INTO risen_orders(user_id, created_at) VALUES($1,$2) RETURNING id',
-        [user, createdAt],
-      );
-
-      // Batch line items in one round trip. The ownership constraint rejects duplicates
-      // and the transaction rolls back the entire order if any item is already owned.
-      const params = [id, user];
-      const values = items.map((item) => {
-        const fields = [item.productId, item.title, item.priceCents, item.code];
-        return '($1,$2,' + fields.map((value) => '$' + params.push(value)).join(',') + ')';
-      });
-      const inserted = await query(
-        `INSERT INTO risen_order_items(order_id,user_id,product_id,title,price_cents,code)
-         VALUES ${values.join(',')} ON CONFLICT(user_id,product_id) DO NOTHING RETURNING product_id`,
-        params,
-      );
-      check(inserted.length === items.length, 409, 'Your library already contains a game in this cart.');
-      await query(
-        `DELETE FROM risen_wishlist WHERE user_id = $${productIds.length + 1} AND product_id IN (${marks})`,
-        [...productIds, user],
-      );
-      return { id, createdAt, items, totalCents };
+    const order = await withCustomer(db, user, async (query) => {
+      const snapshot = await quote(query, db, user, req.body || {});
+      return issueReceipt(query, user, snapshot);
     });
     res.status(201).json({ order });
   });
@@ -211,10 +163,12 @@ export async function createApi({
   adminPassword,
   secureCookies = false,
   temporary = false,
+  stripe,
 }) {
   // Temporary databases can reuse numeric account IDs after redeploys.
   // Give their browser storage a fresh namespace on every server start.
   const scope = temporary ? { demo: randomBytes(8).toString('hex') } : {};
+  if (stripe) scope.stripeEnabled = true;
   const validate = productValidator(catalog);
   const db = await openStore(databaseUrl, sqlitePath, catalog);
   const router = Router();
@@ -226,8 +180,9 @@ export async function createApi({
       return { ...scope, user, wishlist: ids, orders: receipts };
     });
     mountCatalogWrites(router, db, validate, invalidate);
-    mountLibrary(router, db);
-    return { router, close: db.close };
+    mountLibrary(router, db, stripe);
+    const webhook = stripe ? mountStripe(router, db, stripe) : null;
+    return { router, webhook, close: db.close };
   } catch (error) {
     await db.close();
     throw error;

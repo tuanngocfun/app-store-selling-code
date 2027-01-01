@@ -1,0 +1,58 @@
+.stripe-payment fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.stripe-payment legend {
+  margin-bottom: 9px;
+  padding: 0;
+  font-weight: 650;
+}
+.buyer-options,
+.stripe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.buyer-options label {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+  min-height: 44px;
+  font-size: 14px;
+  border: 1px solid #444c5b;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.buyer-options label:has(:checked) {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: #c2fa590d;
+}
+.buyer-options input {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+}
+.stripe-payment .muted,
+.summary .stripe-result {
+  font-size: 14px;
+}
+.stripe-payment strong {
+  color: var(--text);
+}
+.stripe-payment .secondary {
+  margin-top: 10px;
+}
+.receipt .stripe-actions .btn {
+  margin-top: 0;
+}
+@media (max-width: 540px) {
+  .stripe-actions .btn {
+    width: 100%;
+  }
+}

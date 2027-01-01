@@ -17,7 +17,7 @@ function Gate({ admin = false, children }) {
 }
 
 function Info() {
-  const { t } = useStore();
+  const { t, stripeEnabled } = useStore();
   const { pathname } = useLocation();
   const game = pathname.match(/^\/(\d+)-buy-/);
   if (game) return <Navigate replace to={'/game/' + game[1]} />;
@@ -58,6 +58,17 @@ function Info() {
             'Bản thử nghiệm lưu tên hiển thị, email, mật khẩu đã băm, danh sách yêu thích và lịch sử đơn hàng. Hãy dùng dữ liệu thử nghiệm và mật khẩu riêng. Chúng tôi không thu thập thông tin thẻ.',
           ),
         ],
+        ...(stripeEnabled
+          ? [
+              [
+                t('Stripe sandbox', 'Môi trường thử nghiệm Stripe'),
+                t(
+                  'If you choose Stripe, we send game titles, prices, buyer type and a checkout reference to Stripe. Stripe collects test billing and card details on its own page. Use sample information only. The store saves the checkout reference, Stripe session ID, order details and payment status.',
+                  'Nếu bạn chọn Stripe, cửa hàng gửi tên trò chơi, giá, loại người mua và mã tham chiếu cho Stripe. Stripe nhận thông tin thanh toán và thẻ thử nghiệm trên trang của họ. Chỉ dùng dữ liệu mẫu. Cửa hàng lưu mã tham chiếu, mã phiên Stripe, thông tin đơn hàng và trạng thái thanh toán.',
+                ),
+              ],
+            ]
+          : []),
         [
           t('On your device', 'Trên thiết bị'),
           t(

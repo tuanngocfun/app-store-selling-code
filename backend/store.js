@@ -104,6 +104,15 @@ export async function openStore(databaseUrl, sqlitePath, catalog) {
       )`);
       await query('CREATE INDEX IF NOT EXISTS risen_receipt ON risen_order_items(order_id)');
 
+      // Separate from orders so a failed or cancelled payment never creates a receipt.
+      await query(`CREATE TABLE IF NOT EXISTS risen_stripe_checkouts (
+        id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES risen_users(id),
+        buyer_type TEXT NOT NULL, snapshot TEXT NOT NULL, status TEXT NOT NULL,
+        created_at BIGINT NOT NULL, session_id TEXT UNIQUE, order_id INTEGER UNIQUE REFERENCES risen_orders(id)
+      )`);
+      await query(`CREATE UNIQUE INDEX IF NOT EXISTS risen_active_checkout
+        ON risen_stripe_checkouts(user_id) WHERE status IN ('pending','review')`);
+
       // The counter doubles as a marker. An intentionally empty store stays empty.
       const inserted = await query(
         'INSERT INTO risen_catalog(id, last_id) VALUES(1, $1) ON CONFLICT(id) DO NOTHING RETURNING id',

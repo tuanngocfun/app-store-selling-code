@@ -19,6 +19,18 @@ export async function createApp(options = {}) {
     });
     next();
   });
+  // Stripe signs the original bytes. Only this endpoint bypasses the browser-origin middleware.
+  if (api.webhook) {
+    app.post(
+      '/api/stripe/webhook',
+      (_req, res, next) => {
+        res.set('Cache-Control', 'no-store');
+        next();
+      },
+      express.raw({ type: 'application/json', limit: '256kb' }),
+      api.webhook,
+    );
+  }
   app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
   app.use(
     '/api',
@@ -76,18 +88,16 @@ export async function createApp(options = {}) {
     res.set('Cache-Control', 'no-store');
     const status = error.status >= 400 && error.status < 600 ? error.status : 500;
     if (status >= 500) console.error('Request failed', error.code || status);
-    res
-      .status(status)
-      .json({
-        error:
-          status >= 500
-            ? 'Service unavailable. Try again shortly.'
-            : error.type === 'entity.parse.failed'
-              ? 'Invalid JSON.'
-              : error.code === 'ENOENT'
-                ? 'File not found.'
-                : error.message,
-      });
+    res.status(status).json({
+      error:
+        status >= 500
+          ? 'Service unavailable. Try again shortly.'
+          : error.type === 'entity.parse.failed'
+            ? 'Invalid JSON.'
+            : error.code === 'ENOENT'
+              ? 'File not found.'
+              : error.message,
+    });
   });
   return { app, close: api.close };
 }

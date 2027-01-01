@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowRight,
@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import { api, money, useStore } from './state.jsx';
 import { Art, GameGrid } from './store/Product.jsx';
+
+const StripePayment = lazy(() => import('./StripePayment.jsx'));
 
 export function Auth({ signup = false }) {
   const { user, t, acceptSession, notify } = useStore();
@@ -194,7 +196,8 @@ export function Wishlist() {
 }
 
 export function Cart({ review = false }) {
-  const { t, products, user, cart, removeFromCart, toggleWish, checkout, expire } = useStore();
+  const { t, products, user, cart, removeFromCart, toggleWish, checkout, stripeEnabled, expire } = useStore();
+  const { search, key } = useLocation();
   const navigate = useNavigate();
   const games = cart.map((id) => products.find((p) => p.id === id));
   const total = games.reduce((n, p) => n + p.priceCents, 0);
@@ -226,6 +229,20 @@ export function Cart({ review = false }) {
       setBusy(false);
     }
   }
+  const loading = <p role="status">{t('Loading checkout…', 'Đang tải trang thanh toán…')}</p>;
+  // A webhook can update the library before this page loads, leaving an empty cart.
+  // Always handle returns first, including when the shopper had to sign back in.
+  if (review && new URLSearchParams(search).has('stripe')) {
+    return (
+      <main className="container section receipt">
+        <h1 className="page-title">{t('Stripe checkout', 'Thanh toán qua Stripe')}</h1>
+        <Suspense fallback={loading}>
+          <StripePayment key={search} query={search} />
+        </Suspense>
+      </main>
+    );
+  }
+
   return (
     <main className="container section">
       <h1 className="page-title">
@@ -304,34 +321,46 @@ export function Cart({ review = false }) {
                 <strong>{user.email}</strong>
               </p>
             )}
-            <p className="muted">
-              {t(
-                'Demo only. No payment will be taken. Codes cannot be redeemed.',
-                'Chỉ mô phỏng. Bạn sẽ không bị thu tiền. Các mã không có giá trị kích hoạt.',
-              )}
-            </p>
-            {error && (
-              <p role="alert" className="form-error">
-                {error}{' '}
-                <button className="text-link" onClick={() => location.reload()}>
-                  {t('Refresh', 'Tải lại')}
-                </button>
-              </p>
-            )}
-            {review ? (
-              <button className="btn primary" onClick={submit} disabled={busy || !!error}>
-                <ShieldCheck size={18} />
-                {busy ? t('Placing order…', 'Đang đặt hàng…') : t('Place demo order', 'Đặt hàng mô phỏng')}
-              </button>
+            {review && stripeEnabled ? (
+              <Suspense fallback={loading}>
+                <StripePayment key={key} total={total} />
+              </Suspense>
             ) : (
-              <Link
-                className="btn primary"
-                to={user ? '/cart/payment' : '/user/signin'}
-                state={{ from: '/cart/payment' }}
-              >
-                {user ? t('Check out', 'Thanh toán') : t('Sign in to check out', 'Đăng nhập để thanh toán')}
-                <ArrowRight size={18} />
-              </Link>
+              <>
+                <p className="muted">
+                  {t(
+                    'Demo only. No payment will be taken. Codes cannot be redeemed.',
+                    'Chỉ mô phỏng. Bạn sẽ không bị thu tiền. Các mã không có giá trị kích hoạt.',
+                  )}
+                </p>
+                {error && (
+                  <p role="alert" className="form-error">
+                    {error}{' '}
+                    <button className="text-link" onClick={() => location.reload()}>
+                      {t('Refresh', 'Tải lại')}
+                    </button>
+                  </p>
+                )}
+                {review ? (
+                  <button className="btn primary" onClick={submit} disabled={busy || !!error}>
+                    <ShieldCheck size={18} />
+                    {busy
+                      ? t('Placing order…', 'Đang đặt hàng…')
+                      : t('Place demo order', 'Đặt hàng mô phỏng')}
+                  </button>
+                ) : (
+                  <Link
+                    className="btn primary"
+                    to={user ? '/cart/payment' : '/user/signin'}
+                    state={{ from: '/cart/payment' }}
+                  >
+                    {user
+                      ? t('Check out', 'Thanh toán')
+                      : t('Sign in to check out', 'Đăng nhập để thanh toán')}
+                    <ArrowRight size={18} />
+                  </Link>
+                )}
+              </>
             )}
           </section>
         </div>
@@ -451,6 +480,13 @@ export function Receipt() {
             {t('Order', 'Đơn hàng')} #{order.id}
           </h1>
           <DateLabel date={order.createdAt} />
+          {order.paymentMethod === 'stripe_test' && (
+            <p className="eyebrow">
+              {t('Stripe test mode', 'Chế độ thử nghiệm Stripe')}
+              {order.buyerType === 'business' && t(' · Business', ' · Doanh nghiệp')}
+              {order.buyerType === 'individual' && t(' · Personal', ' · Cá nhân')}
+            </p>
+          )}
           <p className="muted">
             {t(
               'These sample codes cannot activate real games. No payment was taken.',

@@ -31,12 +31,12 @@ function savedCart(id) {
   return Array.isArray(cart) ? cart.filter(Number.isSafeInteger) : [];
 }
 
-export async function api(path, method = 'GET', body) {
+export async function api(path, method = 'GET', body, signal = AbortSignal.timeout(90000)) {
   const response = await fetch('/api' + path, {
     method,
     headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(90000),
+    signal,
   });
   if (response.status === 204) return;
   const data = await response.json();
@@ -139,11 +139,23 @@ export function StoreProvider({ children }) {
     save(storageKey(), []);
   }
 
+  // Reconcile only the signed-in buyer's confirmed order. Another tab might
+  // have added items to the cart while the shopper was away on Stripe.
+  function applyStripeOrder(data, orderId) {
+    if (!account || account !== shopper(data)) return false;
+    const order = data.orders.find((item) => item.id === orderId);
+    if (order?.paymentMethod !== 'stripe_test') return false;
+    const bought = new Set(order.items.map((item) => item.productId));
+    setSession(data);
+    setIds((previous) => previous.filter((id) => !bought.has(id)));
+    return true;
+  }
+
   async function logout() {
     try {
       await api('/logout', 'POST');
       notify(null);
-      setSession({ ...guest, demo: session.demo });
+      setSession({ ...guest, demo: session.demo, stripeEnabled: session.stripeEnabled });
       setIds([]);
       navigate('/', { replace: true });
     } catch (e) {
@@ -152,7 +164,7 @@ export function StoreProvider({ children }) {
   }
 
   function expire() {
-    setSession({ ...guest, demo: session.demo });
+    setSession({ ...guest, demo: session.demo, stripeEnabled: session.stripeEnabled });
     setIds(cart);
     navigate('/user/signin', { state: { from: location.pathname + location.search } });
   }
@@ -245,6 +257,8 @@ export function StoreProvider({ children }) {
         logout,
         acceptSession,
         checkout,
+        stripeEnabled: session.stripeEnabled === true,
+        applyStripeOrder,
         expire,
         notify,
       }}
