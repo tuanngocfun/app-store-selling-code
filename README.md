@@ -1,6 +1,6 @@
 # Risen Gaming
 
-**[Open the live store](https://app-store-selling-code-production.up.railway.app/)** · [Mobile preview](docs/preview/mobile.webp) · [Watch the walkthrough](docs/preview/store.gif) · [Run locally](#run-locally)
+**[Open the live store](https://app-store-selling-code-production.up.railway.app/)** · [Mobile preview](docs/preview/mobile.webp) · [Watch the walkthrough](docs/preview/store.gif) · [Run locally](#run-locally) · [Technical report](docs/technical-report.md) · [Changelog](changelog/README.md)
 
 Risen Gaming is a student-built PC game store in English and Vietnamese. Browse 14 games, compare screenshots, save a wishlist and try checkout from a phone or desktop.
 
